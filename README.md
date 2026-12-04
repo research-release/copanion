@@ -39,8 +39,7 @@ what you would like it to deliver. For example:
 > Review related work, develop and test a promising method, and write a research
 > paper presenting the approach and experimental findings.
 
-Copanion produces the deliverables you request. See
-[an example of a Copanion-generated paper →](examples/auto-research/rotation-vq/README.md)
+Example output: [a Copanion-generated research paper →](examples/auto-research/rotation-vq/README.md)
 
 ## Research in action
 
