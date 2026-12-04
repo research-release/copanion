@@ -9,7 +9,6 @@ from typing import Any, Dict, Optional
 class ChannelType(str, Enum):
     """Supported channel types."""
     FEISHU = "feishu"
-    WECHAT = "wechat"
     TEAMS = "teams"
     WEBSOCKET = "websocket"
     CLI = "cli"

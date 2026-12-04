@@ -97,7 +97,7 @@ fit *in addition to* the existing reasoning-effort knob.
 - Make it **config-gated** (default on, cheaply disabled).
 - Provide **system-prompt guidance with copanion-relevant examples**.
 - Render think calls **distinctly** (as reasoning, not a generic tool) across CLI,
-  WebUI/API (ACP), and channels (Teams/Feishu/WeChat).
+  WebUI/API (ACP), and channels (Teams/Feishu).
 - Keep it **safe with self-reflection/completion** (the think tool must not become a
   loophole for the auto-skip / "cheat plan" guard) and **friendly to compaction**.
 
@@ -160,7 +160,7 @@ deep_think_inject_prompt: bool = True       # Add system-prompt usage guidance +
 # boundary, so the first action of a task may be `deep_think`; the limit only
 # spaces out subsequent deliberations (after one at step S, next allowed at S+K).
 deep_think_step_window: int = 5
-# Surface `deep_think` memos in chat channels (Teams/Feishu/WeChat). Default
+# Surface `deep_think` memos in chat channels (Teams/Feishu). Default
 # False — deliberation memos are internal and stay hidden from end users.
 deep_think_show_in_channels: bool = False
 ```
@@ -342,7 +342,7 @@ Frontend ([`src/copanion/ui/`](../../src/copanion/ui/)): render `kind == "though
 grouped with the step it precedes — *not* as a tool-call card. Collapsed by default,
 expandable. This mirrors how chat UIs show model reasoning.
 
-### 5.3 Channels — Teams / Feishu / WeChat ([`channels/manager.py`](../../src/copanion/channels/manager.py))
+### 5.3 Channels — Teams / Feishu ([`channels/manager.py`](../../src/copanion/channels/manager.py))
 
 `_send_chunked` routes stream events into platform messages. Thoughts are usually
 **internal** and should not spam end-user chats:
@@ -352,7 +352,6 @@ expandable. This mirrors how chat UIs show model reasoning.
   - **Feishu**: optionally a small interactive card field "💭 reasoning" (collapsed),
     or drop entirely.
   - **Teams**: an Adaptive Card `Container` with `isVisible:false` toggle, or drop.
-  - **WeChat**: drop (no rich collapsibles; avoid noise).
 - Add a config knob `think_tool_show_in_channels: bool = False` so operators can
   opt in for debugging/transparency.
 - Whatever the choice, channels must keep respecting platform length limits (already
@@ -365,7 +364,6 @@ expandable. This mirrors how chat UIs show model reasoning.
 | CLI | `deep thinking…` spinner during the call; `🧠 deep think → <memo>` dim line on result. |
 | WebUI/API (ACP) | Start suppressed; memo on result as a collapsible muted reasoning block (`thought=True`). |
 | Teams / Feishu | Hidden by default; opt-in memo via `deep_think_show_in_channels`. |
-| WeChat | Hidden by default. |
 
 ---
 

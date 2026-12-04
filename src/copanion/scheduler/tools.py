@@ -102,7 +102,7 @@ class CreateScheduleTool(Tool):
     async def execute(self, **kwargs) -> str:
         try:
             # Auto-detect originating channel from agent context.
-            # When the tool is invoked from a Feishu/WeChat session, the
+            # When the tool is invoked from a Feishu/Teams session, the
             # ChannelManager sets context.channel_info before agent.run().
             # For CLI or web portal, channel_info won't exist — delivery
             # falls back to WebSocket / mailbox as before.

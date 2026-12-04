@@ -1373,7 +1373,7 @@ def create_app(
                 await components.scheduler.start()
                 logger.info("Scheduler started")
 
-            # Start messaging channels (Feishu, Official WeChat, Teams, etc.)
+            # Start messaging channels (Feishu, Teams, etc.)
             if components.agent:
                 channel_manager = await initialize_channels(
                     agent=components.agent,
@@ -1383,7 +1383,7 @@ def create_app(
                 if channel_manager:
                     logger.info("Channel manager started")
                     # Wire channel_manager into scheduler delivery so scheduled
-                    # results can be pushed back to Feishu / WeChat
+                    # results can be pushed back to Feishu / Teams
                     if components.scheduler:
                         components.scheduler.delivery.channel_manager = channel_manager
         except Exception as e:

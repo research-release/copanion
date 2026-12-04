@@ -219,7 +219,7 @@ class DeliveryManager:
         """Push result to the appropriate destination.
 
         Delivery priority:
-        - If the task originated from a messaging channel (Feishu, WeChat, Teams),
+        - If the task originated from a messaging channel (Feishu, Teams),
           deliver ONLY to that channel.  Do NOT also push to WebSocket/webhook.
         - Otherwise, fall back to WebSocket → webhook → mailbox.
 
@@ -227,7 +227,7 @@ class DeliveryManager:
         """
         delivered = False
 
-        # 1. Channel push (Feishu, WeChat, Teams, etc.) — exclusive when present
+        # 1. Channel push (Feishu, Teams, etc.) — exclusive when present
         if pending.delivery_channel and pending.delivery_chat_id and self.channel_manager:
             try:
                 from copanion.channels.types import ChannelType, OutboundMessage

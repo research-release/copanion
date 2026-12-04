@@ -129,16 +129,6 @@ class AccessController:
             if group_allow:
                 self._group_allowlists[ch] = {x.strip() for x in group_allow.split(",") if x.strip()}
 
-        # WeChat
-        if getattr(s, "wechat_enabled", False):
-            ch = ChannelType.WECHAT.value
-            self._policies[ch] = getattr(s, "wechat_dm_policy", "allowlist")
-            allow_str = getattr(s, "wechat_allow_from", "")
-            if allow_str:
-                self._allowlists[ch] = {x.strip() for x in allow_str.split(",") if x.strip()}
-            self._group_policies[ch] = getattr(s, "wechat_group_policy", "open")
-            self._group_require_mention[ch] = getattr(s, "wechat_group_require_mention", True)
-
         # Teams
         if getattr(s, "teams_enabled", False):
             ch = ChannelType.TEAMS.value

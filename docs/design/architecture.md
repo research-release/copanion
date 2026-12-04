@@ -86,7 +86,6 @@ The agent features a human-like memory system for long-term context retention:
 -   **Session Isolation**: Each `(channel, chat_id)` pair gets its own `Context` instance, so conversations don't bleed across chats or platforms.
 -   **Access Control**: Per-channel policies (open, allowlist, pairing, disabled) with persistent pairing store.
 -   **`FeishuChannel`**: Connects via WebSocket long-connection using `lark-oapi` SDK; sends via Bot API.
--   **`WeChatChannel`**: Embeds an aiohttp HTTP server for webhook callbacks; supports both WeCom (企业微信) and Official Account (公众号) modes via `wechatpy`.
 -   **Text Commands**: Unified `/status`, `/reset`, `/new`, `/compact`, `/model`, `/help` across all channels.
 -   **Long Message Chunking**: Automatic splitting at paragraph/sentence boundaries for platform message-length limits.
 

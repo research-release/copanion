@@ -102,7 +102,7 @@ Common capability groups include:
 - scheduler: `SCHEDULER_*`;
 - MCP: `MCP_ENABLED`, `MCP_CONFIG_PATH`;
 - API: `API_HOST`, `API_PORT` and related server settings;
-- channels: platform-specific `FEISHU_*`, `WECHAT_*`, and Teams settings.
+- channels: platform-specific `FEISHU_*` and `TEAMS_*` settings.
 
 Use `.env.example` for current defaults and comments. Avoid duplicating the
 entire setting list in prose because it changes frequently.

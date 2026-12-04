@@ -169,7 +169,7 @@ The ACP adapter consumes the agent terminal event's explicit `success` and
 
 - **Existing endpoints**: Completely unaffected.
 - **CLI mode**: No changes.
-- **Channel integrations**: (Feishu, WeChat, Teams) — no changes.
+- **Channel integrations**: (Feishu, Teams) — no changes.
 - **Agent core**: The ACP routes use the same `Agent.run_events()` event stream
   as the existing `/run` and `/ws` endpoints. `agent.run()` and
   `agent.run_stream()` remain compatibility wrappers over that stream.

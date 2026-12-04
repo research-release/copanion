@@ -97,7 +97,7 @@ class ScheduledTask:
     # Timing & delivery
     timing_mode: str = "execute_at"  # "execute_at" or "deliver_at"
     delivery_webhook: Optional[str] = None
-    delivery_channel: Optional[str] = None   # e.g. "feishu", "wechat"
+    delivery_channel: Optional[str] = None   # e.g. "feishu", "teams"
     delivery_chat_id: Optional[str] = None   # originating chat_id for channel delivery
     delivery_session_id: Optional[str] = None  # originating WebUI/session id
 

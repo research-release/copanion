@@ -293,9 +293,6 @@ class TestSettingsReprRedaction:
         "feishu_app_secret": "feishu-SUPERSECRET",
         "feishu_verification_token": "verify-SUPERSECRET",
         "feishu_encrypt_key": "encrypt-SUPERSECRET",
-        "wechat_token": "wechat-SUPERSECRET",
-        "wechat_app_secret": "wechatapp-SUPERSECRET",
-        "wechat_encoding_aes_key": "aes-SUPERSECRET",
         "teams_app_secret": "teams-SUPERSECRET",
     }
 

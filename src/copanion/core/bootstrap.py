@@ -1276,14 +1276,13 @@ async def initialize_channels(
     agent: "Agent",
     settings: "Settings",
 ) -> Optional["ChannelManager"]:
-    """Initialize and start messaging channels (Feishu, WeChat, Teams, etc.).
+    """Initialize and start messaging channels (Feishu and Teams).
 
     Returns ``None`` if no channels are enabled.
     """
     feishu_on = getattr(settings, "feishu_enabled", False)
-    wechat_on = getattr(settings, "wechat_enabled", False)
     teams_on = getattr(settings, "teams_enabled", False)
-    if not feishu_on and not wechat_on and not teams_on:
+    if not feishu_on and not teams_on:
         return None
 
     from copanion.channels.manager import ChannelManager
@@ -1298,15 +1297,6 @@ async def initialize_channels(
             logger.info("Feishu channel registered")
         except Exception as e:
             logger.error(f"Failed to register Feishu channel: {e}")
-
-    if wechat_on:
-        try:
-            from copanion.channels.wechat.channel import WeChatChannel
-            wechat = WeChatChannel(config=settings)
-            await manager.register_channel(wechat)
-            logger.info("WeChat channel registered")
-        except Exception as e:
-            logger.error(f"Failed to register WeChat channel: {e}")
 
     if teams_on:
         try:

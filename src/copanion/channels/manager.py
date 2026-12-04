@@ -290,8 +290,6 @@ class ChannelManager:
         limit = 2000  # default
         if ch_type == ChannelType.FEISHU.value:
             limit = getattr(self._settings, "feishu_text_chunk_limit", 2000)
-        elif ch_type == ChannelType.WECHAT.value:
-            limit = getattr(self._settings, "wechat_text_chunk_limit", 2000)
         elif ch_type == ChannelType.TEAMS.value:
             limit = getattr(self._settings, "teams_text_chunk_limit", 4000)
 

@@ -9,7 +9,7 @@
 
 ## 1. Executive Summary
 
-Add a plugin-based multi-channel messaging layer to copanion so the agent can receive tasks and deliver responses through external chat platforms (starting with **Feishu** and **WeChat**) in addition to the existing CLI and FastAPI/WebSocket interfaces.
+Add a plugin-based multi-channel messaging layer to copanion so the agent can receive tasks and deliver responses through external chat platforms (starting with **Feishu** and **Microsoft Teams**) in addition to the existing CLI and FastAPI/WebSocket interfaces.
 
 The design follows a **Gateway-centric architecture** where all channels funnel inbound messages into a unified internal format, route them to the agent core, and fan responses back out to the originating channel.
 
@@ -20,7 +20,7 @@ The design follows a **Gateway-centric architecture** where all channels funnel 
 ### Goals
 - **G1:** Define a `BaseChannel` abstraction that any messaging platform can implement.
 - **G2:** Implement a `FeishuChannel` using Feishu Open Platform's WebSocket long-connection event subscription.
-- **G3:** Implement a `WeChatChannel` using the WeChat Official Account / WeCom (企业微信) bot API.
+- **G3:** Support Microsoft Teams through the Bot Framework webhook and REST API.
 - **G4:** Messages from any channel enter the same canonical `Agent.run_events()` stream as CLI/API/WebSocket callers, with `Agent.run()` / `Agent.run_stream()` remaining wrappers for compatibility.
 - **G5:** Support DMs and group chats with @mention gating.
 - **G6:** Per-channel access control (allowlists, pairing).
@@ -32,7 +32,6 @@ The design follows a **Gateway-centric architecture** where all channels funnel 
 - End-to-end encryption beyond what the platform provides.
 - Rich interactive cards / adaptive cards (plain text + markdown responses).
 - Native slash-command menus (use text commands like `/status`, `/reset`).
-- Official Account group chats (公众号 only supports 1:1; WeCom supports groups).
 
 ---
 
@@ -40,7 +39,7 @@ The design follows a **Gateway-centric architecture** where all channels funnel 
 
 ```
  ┌──────────┐  ┌───────────┐  ┌───────────┐  ┌──────────┐
- │  Feishu  │  │  WeChat   │  │  WebSocket │  │   CLI    │
+ │  Feishu  │  │   Teams   │  │  WebSocket │  │   CLI    │
  │  Channel │  │  Channel  │  │  (existing)│  │(existing)│
  └────┬─────┘  └─────┬─────┘  └─────┬──────┘  └────┬─────┘
       │              │              │              │
@@ -104,7 +103,7 @@ from typing import Any, Dict, List, Optional
 class ChannelType(str, Enum):
     """Supported channel types."""
     FEISHU = "feishu"
-    WECHAT = "wechat"
+    TEAMS = "teams"
     WEBSOCKET = "websocket"
     CLI = "cli"
 
@@ -302,7 +301,7 @@ class ChannelSession:
     """
     A session binds a (channel, chat_id) pair to an Agent Context.
     This provides conversation isolation: your Feishu DM has a separate
-    history from your WeChat group chat.
+    history from your Microsoft Teams group chat.
     """
     session_id: str               # "{channel}:{chat_id}"
     channel: ChannelType
@@ -460,163 +459,9 @@ class FeishuChannel(BaseChannel):
 
 ---
 
-## 6. WeChat Channel Implementation
+## 6. Microsoft Teams Channel
 
-### 6.1 Variant Matrix
-
-| Platform | API | Use Case |
-|----------|-----|----------|
-| **WeChat Official Account (公众号)** | [Official Account API](https://developers.weixin.qq.com/doc/offiaccount/Getting_Started/Overview.html) | Public-facing bot for external users |
-| **WeCom (企业微信)** | [WeCom Bot API](https://developer.work.weixin.qq.com/document/path/90236) | Internal bot for enterprise teams |
-| **WeChat Personal (个人微信)** | itchat / wechaty / hook frameworks | Personal account automation (fragile, risk of ban) |
-
-**Recommendation for v1:** Support **both WeCom and Official Account** from day one. The two APIs share ~80% of their structure (same XML webhook format, same signature verification, same AES encryption, same media upload API). The `wechatpy` SDK abstracts both behind `WeChatCorpClient` / `WeChatClient`. The incremental cost of supporting both is ~50 lines of branching logic in the channel implementation.
-
-**Key difference:** Official Account has a 48-hour reply window for proactive push (Customer Service API), while WeCom can push anytime. Both require async processing (return `"success"` to webhook immediately, then push the agent response), so the code path is identical.
-
-### 6.2 Dependencies
-
-```
-wechatpy >= 2.0.0      # WeChat/WeCom SDK (message parsing, crypto, API calls)
-pycryptodome >= 3.20    # For message encryption/decryption
-aiohttp >= 3.9.0        # Embedded HTTP server for WeChat webhook callbacks
-```
-
-### 6.3 Configuration
-
-```python
-# Added to Settings class
-
-# WeChat Channel (WeCom / Official Account)
-wechat_enabled: bool = False
-wechat_mode: str = "wecom"                  # "wecom" or "official_account"
-wechat_corp_id: str = ""                    # WeCom: Corp ID
-wechat_agent_id: str = ""                   # WeCom: Agent ID
-wechat_secret: str = ""                     # WeCom: Agent Secret
-wechat_token: str = ""                      # Callback URL verification token
-wechat_encoding_aes_key: str = ""           # Message encryption key
-wechat_app_id: str = ""                     # Official Account: App ID
-wechat_app_secret: str = ""                 # Official Account: App Secret
-wechat_webhook_host: str = "127.0.0.1"
-wechat_webhook_port: int = 3001
-wechat_webhook_path: str = "/wechat/callback"
-wechat_dm_policy: str = "allowlist"
-wechat_allow_from: str = ""                 # Comma-separated user ID list
-wechat_text_chunk_limit: int = 2000
-wechat_media_max_mb: int = 20
-```
-
-### 6.4 Class: `WeChatChannel`
-
-```python
-# src/copanion/channels/wechat/channel.py
-
-class WeChatChannel(BaseChannel):
-    """
-    WeChat messaging channel.
-    
-    Supports two modes:
-    1. WeCom (企业微信) — enterprise bot with official API
-    2. Official Account (公众号) — public-facing bot
-    
-    Connection model: HTTP webhook (WeChat pushes events to our callback URL).
-    Unlike Feishu, WeChat does NOT support WebSocket long-connections.
-    We embed a lightweight aiohttp server to handle webhook callbacks.
-    
-    Required for WeCom:
-    - Create an "Application" in WeCom admin console
-    - Configure callback URL (our webhook endpoint)
-    - Get Corp ID, Agent ID, Secret, Token, EncodingAESKey
-    
-    Required for Official Account:
-    - Registered & verified Official Account
-    - Configure server URL in MP (公众平台) settings
-    - Get AppID, AppSecret, Token, EncodingAESKey
-    """
-
-    channel_type = ChannelType.WECHAT
-    name = "WeChat"
-
-    def __init__(self, config: Settings):
-        self._config = config
-        self._client = None          # wechatpy client
-        self._webhook_server = None  # aiohttp.web.Application
-        self._callback = None
-        self._running = False
-        self._access_token = None
-        self._token_expires_at = 0
-
-    async def start(self) -> None:
-        """
-        1. Initialize wechatpy client.
-        2. Start embedded HTTP server on configured port.
-        3. Register routes:
-           - GET  /wechat/callback  → URL verification (echostr)
-           - POST /wechat/callback  → Receive messages
-        """
-
-    async def stop(self) -> None:
-        """Stop the embedded HTTP server."""
-
-    async def send(self, message: OutboundMessage) -> bool:
-        """
-        Send via WeCom/Official Account API.
-        WeCom: POST /cgi-bin/message/send (proactive push, no time limit)
-        Official Account: POST /cgi-bin/message/custom/send (48h window after user's last msg)
-        Both modes return empty "success" to webhook immediately, then push async.
-        """
-
-    async def _handle_webhook(self, request) -> aiohttp.web.Response:
-        """
-        Handle inbound webhook:
-        1. Verify signature (token-based)
-        2. Decrypt message (AES)
-        3. Parse XML → extract message type, content, sender
-        4. Convert to InboundMessage
-        5. Invoke callback
-        6. Return "success" (WeChat requires response within 5 seconds)
-        """
-
-    async def _normalize_message(self, msg) -> InboundMessage:
-        """
-        Convert a wechatpy parsed message to InboundMessage.
-        
-        WeCom message types: text, image, voice, video, file, link, location
-        We handle: text, image, file (v1)
-        """
-
-    async def _ensure_access_token(self) -> str:
-        """
-        Get or refresh the access_token.
-        WeCom: GET /cgi-bin/gettoken?corpid=...&corpsecret=...
-        Official Account: GET /cgi-bin/token?grant_type=...&appid=...&secret=...
-        Token valid for ~7200 seconds; refresh proactively.
-        """
-```
-
-### 6.5 WeChat/WeCom Setup Checklist
-
-**WeCom (企业微信):**
-
-| Step | Action |
-|------|--------|
-| 1    | Login to [WeCom admin console](https://work.weixin.qq.com/) |
-| 2    | Create a self-built application (自建应用) |
-| 3    | Note Corp ID, Agent ID, and Secret |
-| 4    | Under "Receive Messages" → set callback URL to your webhook endpoint |
-| 5    | Set Token and EncodingAESKey (WeCom generates random ones) |
-| 6    | Set `WECHAT_CORP_ID`, `WECHAT_AGENT_ID`, `WECHAT_SECRET`, `WECHAT_TOKEN`, `WECHAT_ENCODING_AES_KEY` in `.env` |
-| 7    | Ensure callback URL is publicly reachable (use ngrok / Tailscale Funnel for dev) |
-
-**Official Account (公众号):**
-
-| Step | Action |
-|------|--------|
-| 1    | Login to [MP Platform](https://mp.weixin.qq.com/) |
-| 2    | Under Settings → Basic Settings → get AppID + AppSecret |
-| 3    | Under Settings → Basic Settings → Server Configuration → Enable |
-| 4    | Set Server URL, Token, EncodingAESKey |
-| 5    | Set `WECHAT_APP_ID`, `WECHAT_APP_SECRET`, `WECHAT_TOKEN`, `WECHAT_ENCODING_AES_KEY` in `.env` |
+The Teams adapter receives Bot Framework activities over an HTTP webhook and sends responses through the Bot Framework REST API. See the [Teams setup guide](channels-teams.md) for registration, credentials, and webhook configuration.
 
 ---
 
@@ -627,9 +472,9 @@ class WeChatChannel(BaseChannel):
 Each `(channel, chat_id)` pair gets a separate `Context` instance, ensuring:
 - Your Feishu DM with the bot has its own conversation history.
 - Each group chat has its own conversation history.
-- WeChat and Feishu conversations don't bleed into each other.
+- Microsoft Teams and Feishu conversations don't bleed into each other.
 
-Session key format: `"{channel}:{chat_id}"` (e.g., `"feishu:oc_abc123"`, `"wechat:wxid_def456"`).
+Session key format: `"{channel}:{chat_id}"` (e.g., `"feishu:oc_abc123"`, `"teams:conversation_123"`).
 
 ### 7.2 Session Lifecycle
 
@@ -758,11 +603,10 @@ src/copanion/
 │   │   ├── __init__.py
 │   │   ├── channel.py                 # FeishuChannel implementation
 │   │   └── message_parser.py          # Feishu event → InboundMessage
-│   └── wechat/
+│   └── teams/
 │       ├── __init__.py
-│       ├── channel.py                 # WeChatChannel implementation
-│       ├── crypto.py                  # Message decryption/verification
-│       └── message_parser.py          # WeChat XML → InboundMessage
+│       ├── channel.py                 # TeamsChannel implementation
+│       └── message_parser.py          # Bot Framework Activity → InboundMessage
 ├── core/
 │   ├── bootstrap.py                   # MODIFIED - add channel initialization
 │   └── ...
@@ -787,26 +631,12 @@ FEISHU_DOMAIN=feishu
 FEISHU_DM_POLICY=allowlist
 FEISHU_ALLOW_FROM=ou_user1,ou_user2
 
-# WeChat (WeCom mode)
-WECHAT_ENABLED=true
-WECHAT_MODE=wecom
-WECHAT_CORP_ID=ww1234567890
-WECHAT_AGENT_ID=1000002
-WECHAT_SECRET=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
-WECHAT_TOKEN=your_callback_token
-WECHAT_ENCODING_AES_KEY=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
-WECHAT_WEBHOOK_PORT=3001
-WECHAT_DM_POLICY=open
-
-# --- OR for Official Account mode: ---
-# WECHAT_ENABLED=true
-# WECHAT_MODE=official_account
-# WECHAT_APP_ID=xxxx
-# WECHAT_APP_SECRET=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
-# WECHAT_TOKEN=your_callback_token
-# WECHAT_ENCODING_AES_KEY=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
-# WECHAT_WEBHOOK_PORT=3001
-# WECHAT_DM_POLICY=open
+# Microsoft Teams
+TEAMS_ENABLED=true
+TEAMS_APP_ID=your-app-id
+TEAMS_APP_SECRET=your-app-secret
+TEAMS_WEBHOOK_PORT=3002
+TEAMS_DM_POLICY=open
 ```
 
 ---
@@ -831,11 +661,11 @@ async def initialize_channels(
         await manager.register_channel(feishu)
         logger.info("Feishu channel registered")
 
-    if settings.wechat_enabled:
-        from copanion.channels.wechat.channel import WeChatChannel
-        wechat = WeChatChannel(config=settings)
-        await manager.register_channel(wechat)
-        logger.info("WeChat channel registered")
+    if settings.teams_enabled:
+        from copanion.channels.teams.channel import TeamsChannel
+        teams = TeamsChannel(config=settings)
+        await manager.register_channel(teams)
+        logger.info("Microsoft Teams channel registered")
 
     await manager.start_all()
     return manager
@@ -907,7 +737,6 @@ async def lifespan(app: FastAPI):
 | Channel disconnects (e.g., Feishu WS drops) | Auto-reconnect with exponential backoff (1s, 2s, 4s, max 60s). Log warning. |
 | Agent `run()` times out | Send "Sorry, I'm taking too long. Please try again." to the user. |
 | Agent `run()` raises exception | Send "Something went wrong. Error has been logged." Log full traceback. |
-| WeChat 5-second response deadline | Immediately return "success" to WeChat webhook. Process message async. WeChat allows proactive push within 48h (Official Account) or anytime (WeCom). |
 | SendMessage API failure | Retry up to 3 times with 1s delay. Log failure. |
 | Access denied | Send "Access denied. Contact admin for access." |
 | Rate limiting (platform-side) | Respect `Retry-After` headers. Queue outbound messages with rate limiter. |
@@ -922,11 +751,10 @@ async def lifespan(app: FastAPI):
 | **Unit** | `InboundMessage` / `OutboundMessage` serialization | pytest |
 | **Unit** | `AccessController` policy logic | pytest with mock senders |
 | **Unit** | `FeishuChannel._normalize_event()` | pytest with fixture Feishu event payloads |
-| **Unit** | `WeChatChannel._normalize_message()` | pytest with fixture WeChat XML payloads |
+| **Unit** | `normalize_teams_activity()` | pytest with fixture Bot Framework Activity payloads |
 | **Unit** | `ChannelManager._handle_command()` | pytest |
 | **Integration** | `ChannelManager` → mock channel → mock agent | Full message round-trip |
 | **Integration** | Feishu webhook/WS with test app | Real Feishu API calls (dev app) |
-| **Integration** | WeCom webhook with test enterprise | Real WeCom API calls (dev app) |
 
 ---
 
@@ -949,14 +777,7 @@ async def lifespan(app: FastAPI):
 - [ ] Test with real Feishu dev app (WebSocket mode)
 - [ ] Document Feishu app setup steps
 
-### Phase 3 — WeChat Channel (Week 3)
-- [ ] Implement `channels/wechat/channel.py`
-- [ ] Implement `channels/wechat/crypto.py`
-- [ ] Implement `channels/wechat/message_parser.py`
-- [ ] Test with real WeCom dev app
-- [ ] Document WeCom setup steps
-
-### Phase 4 — Polish & Hardening (Week 4)
+### Phase 3 — Polish & Hardening
 - [ ] Integration tests (end-to-end message flows)
 - [ ] Auto-reconnect / resilience testing
 - [ ] Response chunking and rate limiting

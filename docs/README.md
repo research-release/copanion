@@ -39,7 +39,6 @@ policies, and automatic splitting of long replies.
 | Channel | Connection | Setup guide |
 | --- | --- | --- |
 | **Feishu / Lark** | WebSocket or HTTP webhook for bot conversations. | [Feishu setup](usage/channels/channels-feishu.md) |
-| **WeChat Official Account** | HTTP webhook for incoming messages and the Official Account API for replies. | [WeChat setup](usage/channels/channels-wechat.md) |
 | **Microsoft Teams** | Bot Framework HTTP webhook for direct and group conversations. | [Teams setup](usage/channels/channels-teams.md) |
 
 Configure the selected channel's credentials, access policy, and callback where

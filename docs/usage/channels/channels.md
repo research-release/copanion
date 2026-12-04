@@ -1,27 +1,15 @@
 # Multi-Channel Messaging
 
-Connect your AI agent to external messaging platforms so you can chat with it directly from **Feishu (飞书)**, **WeChat Official Account (公众号)**, or **Microsoft Teams** — in addition to the existing CLI and Web UI.
+Connect your AI agent to external messaging platforms so you can chat with it directly from **Feishu (飞书)** or **Microsoft Teams** — in addition to the existing CLI and Web UI.
 
 ## Overview
 
 The multi-channel system acts as a **transport layer** between messaging platforms and the agent core. Each platform adapter (called a *channel*) converts platform-specific events into a unified `InboundMessage`, routes it through `Agent.run_events()` via `ChannelManager._run_agent_events()`, and sends the terminal response back through the originating platform.
 
-```
- ┌──────────┐  ┌───────────┐  ┌──────────┐  ┌───────────┐  ┌──────────┐
- │  Feishu  │  │  WeChat   │  │  Teams   │  │  WebSocket │  │   CLI    │
- │  Channel │  │  Channel  │  │  Channel │  │  (existing)│  │(existing)│
- └────┬─────┘  └─────┬─────┘  └────┬─────┘  └─────┬──────┘  └────┬─────┘
-      │              │              │              │              │
-      ▼              ▼              ▼              ▼              ▼
- ┌──────────────────────────────────────────────────────────────────────┐
- │                        ChannelManager                                │
- │  InboundMessage → Session → Agent.run_events() → OutboundMessage    │
- └──────────────────────────────────────────────────────────────────────┘
-      │
-      ▼
- ┌──────────────────────────────────────────────────────────┐
- │  Agent Core (LLM · Memory · Tools · Skills · Scheduler)  │
- └──────────────────────────────────────────────────────────┘
+```text
+Feishu / Lark ─┐
+               ├─ ChannelManager ─ Agent ─ Response to the originating channel
+Microsoft Teams┘
 ```
 
 ### Key Properties
@@ -38,9 +26,7 @@ The multi-channel system acts as a **transport layer** between messaging platfor
 
 ```bash
 python -m pip install "lark-oapi>=1.4.0"      # Feishu SDK
-python -m pip install "wechatpy>=1.8.0"       # WeChat SDK
-python -m pip install "pycryptodome>=3.20"    # WeChat message encryption
-python -m pip install "aiohttp>=3.9.0"        # HTTP server for WeChat & Teams webhooks
+python -m pip install "aiohttp>=3.9.0"        # HTTP server for Teams webhooks
 ```
 
 These dependencies are already included in the standard source installation:
@@ -56,13 +42,6 @@ python -m pip install -e .
 FEISHU_ENABLED=true
 FEISHU_APP_ID=cli_xxxxxxxxxx
 FEISHU_APP_SECRET=xxxxxxxxxxxxxxxxxxxxxxxx
-
-# WeChat (Official Account)
-WECHAT_ENABLED=true
-WECHAT_APP_ID=wx1234567890abcdef
-WECHAT_APP_SECRET=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
-WECHAT_TOKEN=your_callback_token
-WECHAT_ENCODING_AES_KEY=your_43_char_encoding_aes_key
 
 # Microsoft Teams
 TEAMS_ENABLED=true
@@ -81,25 +60,21 @@ Channels start automatically alongside the API server. You'll see log lines like
 ```
 Channel registered: Feishu (feishu)
 Feishu channel started (mode=websocket, domain=feishu)
-Channel registered: WeChat (wechat)
-WeChat channel started (webhook=127.0.0.1:3001/wechat/callback)
 Channel registered: Teams (teams)
 Teams channel started (webhook=127.0.0.1:3002/teams/callback)
 ```
 
-That's it — send a message to your Feishu bot, WeChat bot, or Teams bot and the agent will respond.
+That's it — send a message to your Feishu bot or Teams bot and the agent will respond.
 
 ## Supported Channels
 
 | Channel | Connection Model | Supported Modes |
 |---------|-----------------|-----------------|
 | **Feishu / Lark** | WebSocket (default) or Webhook | Feishu (飞书) or Lark (international) |
-| **WeChat** | HTTP Webhook | Official Account (公众号) |
 | **Microsoft Teams** | HTTP Webhook (Bot Framework) | DM + Group chats |
 
 For detailed setup instructions, see:
 - [Feishu Channel Setup Guide](channels-feishu.md)
-- [WeChat Channel Setup Guide](channels-wechat.md)
 - [Teams Channel Setup Guide](channels-teams.md)
 
 ## Text Commands
@@ -154,7 +129,7 @@ permitted senders, then restart the service after changing `.env`.
 
 Each `(channel, chat_id)` pair gets an isolated `Context` instance:
 
-- Your Feishu DM has a separate history from your WeChat DM.
+- Your Feishu DM has a separate history from your Teams DM.
 - Each group chat has its own conversation history.
 - Sessions expire after 1 hour of inactivity (configurable).
 - `/reset` or `/new` clears the session immediately.
@@ -181,25 +156,6 @@ Each `(channel, chat_id)` pair gets an isolated `Context` instance:
 | `FEISHU_GROUP_ALLOW_FROM` | | Comma-separated group chat_id list |
 | `FEISHU_TEXT_CHUNK_LIMIT` | `2000` | Max characters per message chunk |
 | `FEISHU_MEDIA_MAX_MB` | `30` | Max media file size (MB) |
-
-### WeChat Settings
-
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `WECHAT_ENABLED` | `false` | Enable WeChat channel |
-| `WECHAT_TOKEN` | | Callback verification token |
-| `WECHAT_ENCODING_AES_KEY` | | Message encryption key (43 chars) |
-| `WECHAT_APP_ID` | | Official Account: App ID |
-| `WECHAT_APP_SECRET` | | Official Account: App Secret |
-| `WECHAT_WEBHOOK_HOST` | `127.0.0.1` | Webhook bind host |
-| `WECHAT_WEBHOOK_PORT` | `3001` | Webhook bind port |
-| `WECHAT_WEBHOOK_PATH` | `/wechat/callback` | Webhook URL path |
-| `WECHAT_DM_POLICY` | `allowlist` | DM access policy |
-| `WECHAT_ALLOW_FROM` | | Comma-separated user ID list |
-| `WECHAT_GROUP_POLICY` | `open` | Group chat access policy |
-| `WECHAT_GROUP_REQUIRE_MENTION` | `true` | Require @mention in groups |
-| `WECHAT_TEXT_CHUNK_LIMIT` | `2000` | Max characters per message chunk |
-| `WECHAT_MEDIA_MAX_MB` | `20` | Max media file size (MB) |
 
 ### Teams Settings
 
@@ -233,11 +189,6 @@ src/copanion/channels/
 │   ├── __init__.py
 │   ├── channel.py           # FeishuChannel (WebSocket + Bot API)
 │   └── message_parser.py    # Feishu event → InboundMessage
-├── wechat/
-│   ├── __init__.py
-│   ├── channel.py           # WeChatChannel (aiohttp webhook + API)
-│   ├── crypto.py            # AES decryption + signature verification
-│   └── message_parser.py    # WeChat XML → InboundMessage
 └── teams/
     ├── __init__.py
     ├── channel.py           # TeamsChannel (Bot Framework REST API)

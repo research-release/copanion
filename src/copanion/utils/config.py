@@ -312,7 +312,7 @@ class Settings(BaseSettings):
     # one deliberation pass and resets the counter — so a long run that never
     # pauses to reconsider still gets a periodic step-back. 0 disables forcing.
     deep_think_force_trigger_window: int = 30
-    # Whether to surface `deep_think` memos in chat channels (Teams/Feishu/WeChat).
+    # Whether to surface `deep_think` memos in chat channels (Teams/Feishu).
     # Default False: deliberation memos are internal and stay hidden from users.
     deep_think_show_in_channels: bool = False
 
@@ -770,22 +770,6 @@ class Settings(BaseSettings):
     feishu_group_allow_from: str = ""          # Comma-separated group chat_id list
     feishu_text_chunk_limit: int = 2000
     feishu_media_max_mb: int = 30
-
-    # WeChat Channel (Official Account)
-    wechat_enabled: bool = False
-    wechat_token: str = ""                      # Callback URL verification token
-    wechat_encoding_aes_key: str = ""           # Message encryption key
-    wechat_app_id: str = ""                     # Official Account: App ID
-    wechat_app_secret: str = ""                 # Official Account: App Secret
-    wechat_webhook_host: str = "127.0.0.1"
-    wechat_webhook_port: int = 3001
-    wechat_webhook_path: str = "/wechat/callback"
-    wechat_dm_policy: str = "allowlist"
-    wechat_allow_from: str = ""                 # Comma-separated openid list
-    wechat_group_policy: str = "open"
-    wechat_group_require_mention: bool = True
-    wechat_text_chunk_limit: int = 2000
-    wechat_media_max_mb: int = 20
 
     # Microsoft Teams Channel
     teams_enabled: bool = False

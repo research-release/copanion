@@ -111,5 +111,5 @@ take precedence over the file. See [Configuration](../configuration.md).
 
 - [Auto Research](auto-research.md) for staged research studies.
 - [Memory and experience](memory-and-experience.md) for history and learned procedures.
-- [Channels](channels/channels.md) for Feishu, WeChat, and Teams.
+- [Channels](channels/channels.md) for Feishu and Teams.
 - [Skills](skills.md) and [MCP](../design/mcp.md) for additional workflows and tools.

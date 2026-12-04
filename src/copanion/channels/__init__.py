@@ -2,7 +2,7 @@
 
 This package provides a plugin-based channel system that allows
 the agent to communicate through external messaging platforms
-(Feishu, WeChat, Microsoft Teams) in addition to the existing
+(Feishu, Microsoft Teams) in addition to the existing
 CLI and WebSocket interfaces.
 """
 
