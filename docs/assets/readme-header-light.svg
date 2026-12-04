@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1200" height="280" viewBox="0 0 1200 280" role="img" aria-labelledby="title desc">
 <title id="title">Copanion</title>
-<desc id="desc">A general-purpose agent for trustworthy auto research.</desc>
+<desc id="desc">A generalist AI agent for trustworthy auto research.</desc>
 <defs>
   <linearGradient id="background" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#f8fafc"/><stop offset="1" stop-color="#e6f4f0"/></linearGradient>
   <clipPath id="panel"><rect x="1" y="1" width="1198" height="278" rx="20"/></clipPath>
@@ -15,5 +15,5 @@
 </g>
 <use xlink:href="#wordmark"/>
 <g clip-path="url(#mark)"><use xlink:href="#wordmark" filter="url(#accent)"/></g>
-<text x="600" y="226" text-anchor="middle" fill="#526575" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif" font-size="23" letter-spacing="0.25">A general-purpose agent for trustworthy auto research.</text>
+<text x="600" y="226" text-anchor="middle" fill="#526575" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif" font-size="23" letter-spacing="0.25">A generalist AI agent for trustworthy auto research.</text>
 </svg>
