@@ -39,10 +39,9 @@ what you would like it to deliver. For example:
 > Review related work, develop and test a promising method, and write a research
 > paper presenting the approach and experimental findings.
 
-In the Rotation-VQ study featured in our paper, Copanion developed **Coupled
-Gradient Alignment with Delayed Rotation** and produced a complete 14-page
-research manuscript.
-[View the generated paper and study details →](examples/auto-research/rotation-vq/README.md)
+Copanion produces the deliverables you request, such as code, experimental
+results, or a research paper. See
+[an example of a Copanion-generated paper →](examples/auto-research/rotation-vq/README.md)
 
 ## Research in action
 
