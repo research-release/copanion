@@ -31,6 +31,19 @@ time limits. It uses results from earlier experiments to choose what to try next
 You can ask for a literature review, tested code for a new method, or a full study
 with a paper and its LaTeX source. [Auto Research guide](docs/usage/auto-research.md)
 
+After launching Copanion, write a prompt describing your research goals and
+what you would like it to deliver. For example:
+
+> Use Auto Research to investigate better ways to train vector-quantized
+> autoencoders, focusing on gradient propagation through the quantization step.
+> Review related work, develop and test a promising method, and write a research
+> paper presenting the approach and experimental findings.
+
+In the Rotation-VQ study featured in our paper, Copanion developed **Coupled
+Gradient Alignment with Delayed Rotation** and produced a complete 14-page
+research manuscript.
+[View the generated paper and study details →](examples/auto-research/rotation-vq/README.md)
+
 ## Research in action
 
 ### Building a recommender system with AI
@@ -148,15 +161,21 @@ copanion serve --host 127.0.0.1 --port 8000
 ```
 
 Open [the local chat](http://127.0.0.1:8000/chat) and start a conversation.
-For a terminal session, run `copanion chat --new-session`. Try this prompt
-with the recommendation example included in the repository.
+For a terminal session, run:
 
-> Use Auto Research to design one experiment to improve FLAME on the Beauty
-> dataset. Read `examples/recommendation/README.md`, keep the validation split
-> and metrics fixed, and show me the baseline and plan before starting training.
+```bash
+copanion chat --new-session
+```
 
-To run the experiment, follow the example’s instructions for preparing the
-datasets and verifying the original baseline. [Recommendation study setup](examples/recommendation/README.md#3-prepare-the-environment-and-original-baseline)
+Paste the [Auto Research prompt above](#auto-research), or describe your own
+research question and desired deliverables. Include your available compute,
+any resource limits, and the location of existing code or data. Copanion can
+carry the study through literature review, experiments, analysis, and paper
+writing in the same conversation.
+
+See the [Rotation-VQ case study](examples/auto-research/rotation-vq/README.md)
+for a generated paper and experimental results. For the six-dataset recommendation
+study, see the [FLAME preparation and baseline instructions](examples/recommendation/README.md#3-prepare-the-environment-and-original-baseline).
 
 ### Follow a study and pick it up later
 
@@ -171,6 +190,7 @@ conversation and waits for your next instruction. [Live viewer](docs/usage/live-
 | Guide | What you will find |
 | --- | --- |
 | [Auto Research](docs/usage/auto-research.md) · [Live viewer](docs/usage/live-research-viewer.md) | Study setup, exploration, evidence, reports, and deliverables. |
+| [Research-to-paper example](examples/auto-research/rotation-vq/README.md) | A complete generated manuscript, method summary, and experimental results. |
 | [Recommendation reproduction](examples/recommendation/README.md) | Pinned code and data, baseline checks, task prompt, and replays. |
 | [Model connections](docs/usage/model-connections.md) · [Configuration](docs/configuration.md) | Providers, local servers, embeddings, and storage. |
 | [Running Copanion](docs/usage/running-copanion.md) · [Session resume](docs/usage/context-resume.md) | CLI, WebUI, API, and saved conversations. |
