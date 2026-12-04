@@ -94,23 +94,26 @@ copanion scheduler                                    # run only the scheduler
 copanion version
 ```
 
-### Working directory matters
+### Configuration and working directory
 
-`.env` is loaded relative to the current working directory. **Always run `copanion serve` / `chat` from the repo root** (where `.env` lives), or you'll see `OPENAI_API_KEY is required …` and data will be written to the default `%USERPROFILE%\.copanion\data` instead of your configured `FILE_BASE_PATH`.
+Copanion checks `COPANION_ENV_FILE` first, then `.env` in the current directory,
+the user configuration directories, and the editable installation's source
+directory. You can therefore launch an editable installation from another
+directory. Process environment values override the selected `.env` file.
 
-`launch.bat` and the Desktop shortcut take care of this automatically (they `cd` to the repo root for you).
+Relative storage paths still depend on the launch directory. Use an absolute
+`FILE_BASE_PATH` to share the same stored sessions across launch locations.
+`launch.bat` and the Desktop shortcut switch to the repository root automatically.
 
-For a global muscle-memory `copanion` command, drop this into your PowerShell profile (`notepad $PROFILE`):
+To select a configuration explicitly in PowerShell:
 
 ```powershell
-function copanion {
-    Push-Location 'D:\path\to\copanion'
-    try   { & 'D:\path\to\copanion\.venv\Scripts\copanion.exe' @args }
-    finally { Pop-Location }
-}
+$env:COPANION_ENV_FILE = 'D:\path\to\copanion\.env'
+copanion serve
 ```
 
-(Swap `.venv\Scripts` for your conda env's `Scripts` if you used the conda path.)
+See [Model connections](../docs/usage/model-connections.md) for provider settings
+and [Configuration](../docs/configuration.md) for precedence and storage.
 
 ---
 

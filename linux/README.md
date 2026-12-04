@@ -65,15 +65,16 @@ CONDA_BASE=/home/you/miniconda3
 
 `launch.sh` reads this file and invokes the env's Python directly (`$CONDA_BASE/envs/$CONDA_ENV_NAME/bin/python`) — no `conda activate` needed, so the launcher works from cron, systemd, or any non-interactive shell.
 
-## Compared to the manual 4-command flow
+## Compared to manual installation
 
-The classic flow in [`QUICKSTART.md`](../QUICKSTART.md) is:
+After creating and activating a virtual environment, the manual flow in
+[`QUICKSTART.md`](../QUICKSTART.md) is:
 
 ```bash
-pip install -r requirements.txt
-playwright install chromium
+python -m pip install -e .
+python -m playwright install chromium
 cp .env.example .env && vi .env
-python -m copanion.main --api
+copanion serve
 ```
 
 The installer does the same thing, plus: a conda env (so your system/base Python stays clean), auth-mode prompt, desktop entry, CRLF-safe `.env` editing, and a launcher that auto-refreshes your Azure session. Use the manual flow when you want full control; use `install.sh` when you want it to just work.

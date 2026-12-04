@@ -4,7 +4,7 @@
 
 - [Docker](https://docs.docker.com/get-docker/) installed (20.10+ recommended)
 - Git access to this repository
-- An Azure OpenAI or OpenAI API key
+- A model endpoint supporting tool calling and streaming, with its credentials; see [Model connections](docs/usage/model-connections.md)
 - (EntraID mode only) [Azure CLI](https://learn.microsoft.com/en-us/cli/azure/install-azure-cli) installed on the host machine
 
 ---
@@ -14,24 +14,29 @@
 ### 1. Clone the Repository
 
 ```bash
-git clone <repo_url> copanion
+git clone https://github.com/research-release/copanion.git
 cd copanion
 ```
 
 ### 2. Configure Environment
 
 ```bash
-cp .env.example .env
+mkdir -p "$HOME/.config/copanion-docker"
+cp .env.example "$HOME/.config/copanion-docker/.env"
 ```
 
-Edit `.env` and set the following key values:
+Edit `$HOME/.config/copanion-docker/.env` and set the following key values.
+Keep this runtime configuration outside the checkout used to build the image.
+The commands in this guide use a Bash-compatible shell.
 
 | Setting | Description | Example |
 |---------|-------------|---------|
-| `API_TYPE` | Auth mode: `EntraID` (Azure AD) or `APIKey` | `EntraID` |
+| `LLM_PROTOCOL` | Compatibility protocol | `openai` |
+| `API_TYPE` | Auth mode: `APIKey` or `EntraID` | `APIKey` |
 | `OPENAI_API_KEY` | API key (required for `APIKey` mode) | `sk-...` |
-| `OPENAI_BASE_URL` | API endpoint | `https://your-resource.openai.azure.com/` |
-| `OPENAI_MODEL` | Model name | `gpt-4o` |
+| `OPENAI_BASE_URL` | Provider API base | `https://your-provider.example/v1` |
+| `OPENAI_MODEL` | Model ID from your provider | `your-model-id` |
+| `OPENAI_USE_RESPONSES_API` | Enable only for a compatible Responses endpoint | `false` |
 | `FILE_BASE_PATH` | **Must be `/data`** (container path) | `/data` |
 
 > **Important**: `FILE_BASE_PATH` must be set to `/data` when running in Docker. This is the container-internal data directory that gets mapped to the host via volume mount.
@@ -69,7 +74,10 @@ docker build -t copanion .
 
 The first build takes ~10-20 minutes (LaTeX, Playwright, Azure CLI, etc.). Subsequent builds use cache and are much faster.
 
-> **Note**: The `.env` file is copied into the image during build (via `COPY .env* /app/`). This allows `python-dotenv` to load it at runtime, which correctly handles inline comments (unlike Docker's `--env-file` flag). **Do not push the image to a public registry** if it contains sensitive keys.
+Build from a clean checkout without a configured `.env` inside it: the current
+Dockerfile copies `.env*` from the build context. The run commands below mount
+your external configuration at `/app/.env`, where `python-dotenv` reads it and
+handles inline comments.
 
 ### 5. Run the Container
 
@@ -77,6 +85,7 @@ The first build takes ~10-20 minutes (LaTeX, Playwright, Azure CLI, etc.). Subse
 
 ```bash
 docker run -d --name copanion \
+  --mount type=bind,source="$HOME/.config/copanion-docker/.env",target=/app/.env,readonly \
   -v ~/copanion-data:/data \
   -v ~/.azure:/root/.azure \
   -p 8001:8000 \
@@ -87,6 +96,7 @@ docker run -d --name copanion \
 
 ```bash
 docker run -d --name copanion \
+  --mount type=bind,source="$HOME/.config/copanion-docker/.env",target=/app/.env,readonly \
   -v ~/copanion-data:/data \
   -p 8001:8000 \
   copanion
@@ -96,6 +106,7 @@ Parameter reference:
 
 | Parameter | Description |
 |-----------|-------------|
+| Configuration mount | Loads the external `.env` at runtime without including it in the image |
 | `-v ~/copanion-data:/data` | Host `~/copanion-data/` ↔ Container `/data` — persists all agent data |
 | `-v ~/.azure:/root/.azure` | Mount Azure login credentials (EntraID only, **must be read-write**) |
 | `-p 8001:8000` | Map host port 8001 → container port 8000 (change `8001` if it conflicts) |
@@ -112,11 +123,8 @@ docker logs -f copanion
 curl http://localhost:8001/docs
 ```
 
-You should see log lines like:
-```
-Agent initialized (max_steps=1000, memory=enabled, skills=25 skills)
-Uvicorn running on http://0.0.0.0:8000
-```
+The default image starts a multi-user gateway on port 8000. It creates workers
+as users connect; worker logs are stored in the corresponding user data directory.
 
 ### 7. Access the Service
 
@@ -166,15 +174,12 @@ Container `/data` is mapped to the host via volume mount:
 
 ```
 ~/copanion-data/
-├── memory/               # ChromaDB vector store (long-term memory)
-├── scheduler/            # Scheduled task data
-├── logs/copanion.log     # Runtime logs
-├── tmp/                  # Temporary files (screenshots, etc.)
-├── user-files/           # Uploaded files
-├── skills/               # Learned skills
-├── research/             # Auto-research output (papers, data)
-└── user_preferences.json # User preference settings
+├── gateway-logs/         # Gateway logs
+└── users/
+    └── <user-id>/        # Per-user sessions, artifacts, memory, and worker logs
 ```
+
+See [Configuration](docs/configuration.md) for each worker's storage layout.
 
 ---
 
@@ -206,13 +211,16 @@ docker rm -f copanion
 
 # Re-run (same as Step 5)
 docker run -d --name copanion \
+  --mount type=bind,source="$HOME/.config/copanion-docker/.env",target=/app/.env,readonly \
   -v ~/copanion-data:/data \
   -v ~/.azure:/root/.azure \
   -p 8001:8000 \
   copanion
 ```
 
-The host volume `~/copanion-data/` is not affected by container removal — memory, logs, and preferences are preserved.
+The host volume `~/copanion-data/` is not affected by container removal — memory,
+logs, and preferences are preserved. Omit the Azure credential mount for API-key
+connections, and keep the configured `.env` outside the checkout when rebuilding.
 
 ---
 
@@ -223,6 +231,7 @@ Launch isolated instances for different users:
 ```bash
 # Alice — port 8001
 docker run -d --name copanion-alice \
+  --mount type=bind,source="$HOME/.config/copanion-docker/.env",target=/app/.env,readonly \
   -e API_PORT=8001 \
   -v ~/copanion-data/alice:/data \
   -v ~/.azure:/root/.azure \
@@ -231,6 +240,7 @@ docker run -d --name copanion-alice \
 
 # Bob — port 8002
 docker run -d --name copanion-bob \
+  --mount type=bind,source="$HOME/.config/copanion-docker/.env",target=/app/.env,readonly \
   -e API_PORT=8002 \
   -v ~/copanion-data/bob:/data \
   -v ~/.azure:/root/.azure \
@@ -250,6 +260,6 @@ Each instance gets fully isolated data under its own volume.
 | Cannot access the API | Ensure `API_HOST=0.0.0.0` in `.env` |
 | Azure auth fails | Re-run `az login` on the host; ensure `~/.azure` is mounted **without** `:ro` |
 | Port already in use | Change the host port: `-p 9001:8000` instead of `-p 8001:8000` |
-| `--env-file` parsing errors | Do **not** use `--env-file .env` — the `.env` is baked into the image and loaded by `python-dotenv` which handles inline comments correctly |
+| Configuration parsing errors | Mount the external configuration at `/app/.env` as shown above so `python-dotenv` handles inline comments |
 | Chinese screenshot garbled | CJK fonts are pre-installed in the image; this should not occur |
-| LaTeX compilation fails | TexLive is pre-installed; for missing packages, enter the container and run `tlmgr install <pkg>` |
+| LaTeX compilation fails | Add the required Debian TeX package to the image build and rebuild |
