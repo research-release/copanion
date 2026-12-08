@@ -76,17 +76,22 @@ function generateSessionId() {
     return 'session_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9);
 }
 
-// Get-or-create the persistent session id. Stored in localStorage so a
-// browser refresh, sleep/resume, or new tab can re-attach to a still-
-// running agent task on the server (see `subscribe` WS message).
+// Each tab keeps its own selection across refresh. localStorage remains
+// the default for new tabs and browsers upgrading from older versions.
+function rememberSessionId(id) {
+    try { sessionStorage.setItem('copanion.sessionId', id); } catch (_) {}
+    try { localStorage.setItem('copanion.sessionId', id); } catch (_) {}
+}
+
 function getOrCreateSessionId() {
     const KEY = 'copanion.sessionId';
     let id = null;
-    try { id = localStorage.getItem(KEY); } catch (_) {}
+    try { id = sessionStorage.getItem(KEY); } catch (_) {}
     if (!id) {
-        id = generateSessionId();
-        try { localStorage.setItem(KEY, id); } catch (_) {}
+        try { id = localStorage.getItem(KEY); } catch (_) {}
     }
+    if (!id || isSessionDeleted(id)) id = generateSessionId();
+    rememberSessionId(id);
     return id;
 }
 
@@ -284,26 +289,60 @@ function updateThemeToggleIcon() {
 
 // ==================== Conversation History Functions ====================
 
-// Load conversation history from localStorage
-function loadConversationHistory() {
+const DELETED_SESSION_PREFIX = 'copanion.deletedSession.';
+
+function isSessionDeleted(sessionId) {
+    try { return !!sessionId && localStorage.getItem(DELETED_SESSION_PREFIX + sessionId) === '1'; }
+    catch (_) { return false; }
+}
+
+function readConversationHistory() {
     try {
         const saved = localStorage.getItem('conversationHistory');
-        state.conversationHistory = saved ? JSON.parse(saved) : [];
+        return (saved ? JSON.parse(saved) : [])
+            .filter(c => !isSessionDeleted(c.sessionId));
     } catch (e) {
         console.error('Failed to load conversation history:', e);
-        state.conversationHistory = [];
+        return [];
     }
+}
+
+// Load conversation history from localStorage
+function loadConversationHistory() {
+    state.conversationHistory = readConversationHistory();
     renderHistoryList();
 }
 
-// Save conversation history to localStorage
-function saveConversationHistory() {
+// Apply only the changed record to the latest history, never a tab's stale list.
+function saveConversationHistory(conversation = null, deletedId = null) {
+    const history = readConversationHistory().filter(c => c.id !== deletedId);
+    if (conversation && !isSessionDeleted(conversation.sessionId)) {
+        const index = history.findIndex(c => c.id === conversation.id);
+        if (index < 0) history.unshift(conversation);
+        else history[index] = conversation;
+    }
+    state.conversationHistory = history.slice(0, 50);
     try {
         localStorage.setItem('conversationHistory', JSON.stringify(state.conversationHistory));
     } catch (e) {
         console.error('Failed to save conversation history:', e);
     }
 }
+
+function leaveDeletedConversation() {
+    state.messages = [];
+    state.currentConversationId = null;
+    state.isStreaming = false;
+    setActionButtonSend();
+    clearConversation({clearContext: false});
+}
+
+window.addEventListener('storage', event => {
+    if (event.storageArea !== localStorage || (event.key !== 'conversationHistory'
+            && !event.key?.startsWith(DELETED_SESSION_PREFIX))) return;
+    loadConversationHistory();
+    if (isSessionDeleted(state.sessionId)) leaveDeletedConversation();
+});
 
 // Generate a unique conversation ID
 function generateConversationId() {
@@ -323,53 +362,30 @@ function getConversationTitle(messages) {
 
 // Save current conversation to history
 function saveCurrentConversation() {
-    if (state.messages.length === 0) return;
+    if (state.messages.length === 0 || isSessionDeleted(state.sessionId)) return;
     
-    const title = getConversationTitle(state.messages);
-    const now = new Date();
-    
-    if (state.currentConversationId) {
-        // Update existing conversation
-        const existing = state.conversationHistory.find(c => c.id === state.currentConversationId);
-        if (existing) {
-            existing.messages = [...state.messages];
-            existing.title = title;
-            existing.updatedAt = now.toISOString();
-            existing.sessionId = state.sessionId;  // Save session ID with conversation
-            // Persist the Canvas workspace path so reopening this
-            // historical conversation can land directly on the same
-            // workspace tree (deliverables, scripts, etc.) instead of
-            // showing an empty file panel.
-            existing.workspacePath = state.canvasWorkspacePath || '';
-        }
-    } else {
-        // Create new conversation - keep the current session ID (files may already be uploaded)
-        state.currentConversationId = generateConversationId();
-        // Don't change sessionId - it was already initialized and may have files uploaded
-        state.conversationHistory.unshift({
-            id: state.currentConversationId,
-            title: title,
-            messages: [...state.messages],
-            createdAt: now.toISOString(),
-            updatedAt: now.toISOString(),
-            sessionId: state.sessionId,  // Save current session ID with conversation
-            workspacePath: state.canvasWorkspacePath || ''
-        });
-    }
-    
-    // Keep only last 50 conversations
-    if (state.conversationHistory.length > 50) {
-        state.conversationHistory = state.conversationHistory.slice(0, 50);
-    }
-    
-    saveConversationHistory();
+    const existing = state.conversationHistory.find(c => c.id === state.currentConversationId);
+    const now = new Date().toISOString();
+    const conversation = {
+        ...existing,
+        id: state.currentConversationId || generateConversationId(),
+        title: getConversationTitle(state.messages),
+        messages: [...state.messages],
+        createdAt: existing?.createdAt || now,
+        updatedAt: now,
+        // Keep the session that owns this conversation's uploads and workspace.
+        sessionId: state.sessionId,
+        workspacePath: state.canvasWorkspacePath || ''
+    };
+    state.currentConversationId = conversation.id;
+    saveConversationHistory(conversation);
     renderHistoryList();
 }
 
 // Load a conversation from history
 function loadConversation(conversationId) {
     const conversation = state.conversationHistory.find(c => c.id === conversationId);
-    if (!conversation) return;
+    if (!conversation || isSessionDeleted(conversation.sessionId)) return;
     
     // Bug fix #2: Save current conversation before switching to another
     if (state.messages.length > 0 && state.currentConversationId !== conversationId) {
@@ -379,12 +395,9 @@ function loadConversation(conversationId) {
     state.currentConversationId = conversationId;
     state.messages = orderProgressDetails([...conversation.messages]);
 
-    // Load the session ID for this conversation (for file access).
-    // NOTE: this swaps state.sessionId WITHOUT touching localStorage,
-    // which means uploads and tasks done in this loaded conversation
-    // route to the historical session id. The session badge in the
-    // upload area turns amber so the user notices (see renderSessionBadge).
+    // Keep refresh, uploads and WebSocket subscriptions on the selected session.
     state.sessionId = conversation.sessionId || conversationId;
+    rememberSessionId(state.sessionId);
     state.viewingHistory = true;
     loadUploadedFiles();  // Load files for this session
 
@@ -525,6 +538,9 @@ async function deleteConversation(conversationId, event) {
     const sid = conv && conv.sessionId;
     if (!await confirmSessionDeletion(conv)) return;
     if (sid) {
+        // A separate marker prevents delayed saves/events in another tab from
+        // reviving a session whose server directory has already been deleted.
+        try { localStorage.setItem(DELETED_SESSION_PREFIX + sid, '1'); } catch (_) {}
         const map = _loadSeenSeqMap();
         if (sid in map) {
             delete map[sid];
@@ -532,17 +548,13 @@ async function deleteConversation(conversationId, event) {
         }
     }
 
-    state.conversationHistory = state.conversationHistory.filter(c => c.id !== conversationId);
+    saveConversationHistory(null, conversationId);
     
     // If we deleted the current conversation, start fresh
     if (state.currentConversationId === conversationId) {
-        state.messages = []; // Do not save the deleted conversation again.
-        state.currentConversationId = null;
-        state.isStreaming = false;
-        clearConversation();
+        leaveDeletedConversation();
     }
     
-    saveConversationHistory();
     renderHistoryList();
 }
 
@@ -657,7 +669,7 @@ function _persistWorkspacePathToConversation(wsPath) {
     if (!conv) return;
     if (conv.workspacePath !== wsPath) {
         conv.workspacePath = wsPath || '';
-        saveConversationHistory();
+        saveConversationHistory(conv);
     }
 }
 
@@ -2001,6 +2013,7 @@ function reattachWebSocket() {
 // Handle WebSocket messages
 function handleWebSocketMessage(data) {
     console.log('handleWebSocketMessage called with type:', data.type);
+    if (isSessionDeleted(data.session_id)) return;
 
     // Drop events from a session this client is no longer watching. The
     // server tags every broadcast with its session_id; this is the
@@ -4123,6 +4136,7 @@ async function sendMessage() {
     const content = messageInput.value.trim();
     
     if (!content) return;
+    if (isSessionDeleted(state.sessionId)) leaveDeletedConversation();
 
     // ── ask_human response path ──
     // When the agent is waiting for user input via ask_human, the next
@@ -4384,7 +4398,7 @@ function clearStepsPanel() {
 }
 
 // Clear conversation
-function clearConversation() {
+function clearConversation({clearContext = true} = {}) {
     // Save current conversation to history before clearing (if it has messages)
     if (state.messages.length > 0) {
         saveCurrentConversation();
@@ -4398,11 +4412,9 @@ function clearConversation() {
     state.waitingForHumanInput = false;
     messageInput.placeholder = 'Type your message... (Enter to send; Shift/Option+Enter for newline)';
     
-    // Generate a new session ID for the new conversation. Rotates the
-    // persistent localStorage id too — a fresh conversation should NOT
-    // re-attach to whatever task the prior session was running.
+    // A fresh conversation must not re-attach to the previous task.
     state.sessionId = generateSessionId();
-    try { localStorage.setItem('copanion.sessionId', state.sessionId); } catch (_) {}
+    rememberSessionId(state.sessionId);
     console.log('New conversation session ID:', state.sessionId);
     // Detach from any previous session subscription on the server so its
     // in-flight events stop streaming into this fresh conversation.
@@ -4471,7 +4483,7 @@ function clearConversation() {
     renderHistoryList();
     
     // Clear context on server
-    fetch('/context/clear', { method: 'POST' }).catch(() => {});
+    if (clearContext) fetch('/context/clear', { method: 'POST' }).catch(() => {});
 }
 
 // Scroll to bottom of messages

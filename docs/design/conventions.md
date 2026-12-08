@@ -34,6 +34,7 @@ See also: [architecture.md](architecture.md) for system structure overview.
     - [Key rules](#key-rules)
     - [Image extraction](#image-extraction)
   - [Frontend Rendering](#frontend-rendering)
+    - [Conversation persistence](#conversation-persistence)
     - [formatContent() processing order](#formatcontent-processing-order)
     - [fixImageUrl() path rewriting](#fiximageurl-path-rewriting)
   - [Interactive CLI Rendering](#interactive-cli-rendering)
@@ -401,6 +402,20 @@ Implementation rules:
 **Where**: `_extract_renderable_artifacts()` and `_attach_renderable_artifacts_to_response()` in `agent.py`
 
 ## Frontend Rendering
+
+### Conversation persistence
+
+Conversation history is shared across tabs in `localStorage`; the selected
+session is kept per tab in `sessionStorage` so refresh preserves that tab's
+selection. The existing `localStorage` session ID remains the default for new
+tabs and older browser data. History writes merge the changed conversation into
+the latest saved list, retaining the existing 50-conversation limit.
+
+After the server confirms permanent deletion, a `copanion.deletedSession.<id>`
+marker prevents stale saves or events from restoring that session. These small
+markers remain in browser storage because another tab can stay suspended
+indefinitely. Other tabs update their sidebar and leave a deleted active session
+without issuing a server context-clear request.
 
 ### formatContent() processing order
 
