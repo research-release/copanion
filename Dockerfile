@@ -38,7 +38,7 @@ COPY --from=builder /install /usr/local
 # Install Playwright browsers (chromium only)
 RUN playwright install --with-deps chromium
 
-# Copy application code
+# Copy only the application inputs allowed by .dockerignore.
 COPY . .
 
 # Install the package itself (editable-style, source in src/)
@@ -57,10 +57,6 @@ ENV FILE_BASE_PATH=/data \
     PYTHONUNBUFFERED=1
 
 EXPOSE 8000
-
-# Copy .env into the image if present (can be overridden at runtime)
-# python-dotenv handles inline comments correctly, unlike `docker --env-file`
-COPY .env* /app/
 
 # Health check
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \

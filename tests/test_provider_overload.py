@@ -81,6 +81,34 @@ async def test_real_sdk_stream_overload_retries_and_retains_evidence(monkeypatch
         await sdk.close()
 
 
+@pytest.mark.parametrize("status", [400, 401, 403, 429])
+def test_provider_diagnostics_exclude_echoed_credentials(status):
+    key = "test-provider-credential"
+    body = {"error": {"message": f"Rejected credential {key}", "code": "invalid_request_error"}}
+    response = httpx.Response(status, json=body, request=REQUEST)
+    exc = APIError(body["error"]["message"], REQUEST, body=body)
+    exc.status_code = status
+    exc.response = response
+    logs = []
+    sink = module.logger.add(lambda message: logs.append(str(message)), format="{message}")
+    try:
+        module._log_provider_error(exc, label="chat", api_key=key)
+    finally:
+        module.logger.remove(sink)
+    assert key not in "".join(logs)
+    assert "raw_response" not in "".join(logs)
+    public = module._public_provider_error(exc, key)
+    assert key not in public
+    if status in (401, 403):
+        assert "denied access" in public
+
+
+def test_endpoint_logs_only_show_origin():
+    assert module._endpoint_origin(
+        "https://demo:password@example.test:8443/v1?api_key=private"
+    ) == "https://example.test:8443/"
+
+
 @pytest.mark.asyncio
 async def test_response_failed_event_preserves_body_and_closes_stream():
     body = {"type": "response.failed", "response": {

@@ -74,10 +74,16 @@ docker build -t copanion .
 
 The first build takes ~10-20 minutes (LaTeX, Playwright, Azure CLI, etc.). Subsequent builds use cache and are much faster.
 
-Build from a clean checkout without a configured `.env` inside it: the current
-Dockerfile copies `.env*` from the build context. The run commands below mount
-your external configuration at `/app/.env`, where `python-dotenv` reads it and
-handles inline comments.
+Only application source, bundled assets, examples, docs and build metadata enter the Docker
+build context. The run commands below mount your configuration read-only at
+`/app/.env`, where `python-dotenv` reads it and handles inline comments.
+
+For a release image, build from the reviewed commit so untracked files and
+local edits in source directories also stay out of the build:
+
+```bash
+git archive --format=tar HEAD | docker build -t copanion -
+```
 
 ### 5. Run the Container
 
