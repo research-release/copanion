@@ -16,7 +16,7 @@ from urllib.parse import urlparse
 import httpx
 from loguru import logger
 from copanion.utils.azure_auth import token_scope_for_endpoint
-from openai import AsyncOpenAI, OpenAI, AsyncAzureOpenAI, AzureOpenAI
+from openai import AsyncOpenAI, OpenAI, AsyncAzureOpenAI, AzureOpenAI, Timeout
 
 from copanion.llm.base import CachePolicy, LLMClient
 from copanion.core.exceptions import ContentFilterError, ContextLengthExceededError, LLMError, VisionNotSupportedError
@@ -122,36 +122,49 @@ def _is_provider_overload(exc: Exception) -> bool:
     ))
 
 
-def _log_provider_error(exc: Exception, *, label: str) -> None:
-    """Keep response evidence; never log request headers or credentials."""
+def _public_provider_error(exc: Exception, api_key: Optional[str] = None) -> str:
+    """Format an actionable error without reflecting rejected credentials."""
+    if getattr(exc, "status_code", None) in (401, 403, 407):
+        return "Provider rejected the credentials or denied access"
+    message = _humanize_provider_error(exc)
+    if api_key:
+        message = message.replace(api_key, "[redacted]")
+    return message
+
+
+def _log_provider_error(exc: Exception, *, label: str, api_key: Optional[str] = None) -> None:
+    """Record diagnostic metadata. Provider response text can echo credentials."""
     response = getattr(exc, "response", None)
     headers = getattr(response, "headers", {})
-    diagnostic_headers = {
-        key: headers[key] for key in (
-            "x-request-id", "apim-request-id", "x-ms-request-id", "retry-after",
-            "retry-after-ms", "x-ms-retry-after-ms", "content-type",
-        ) if key in headers
-    }
-    raw_response = None
-    if response is not None:
-        try:
-            raw_response = response.text
-        except (httpx.ResponseNotRead, UnicodeError):
-            # A streaming response has not buffered its body. The SDK's error
-            # body below retains the failed event instead.
-            pass
+    body = getattr(exc, "body", None)
+    error = body.get("error", body) if isinstance(body, dict) else {}
+    code = error.get("code") if isinstance(error, dict) else None
+
+    def safe_value(value: str) -> str:
+        return value.replace(api_key, "[redacted]") if api_key else value
+
     details = {
         "label": label,
         "exception_type": type(exc).__name__,
-        "exception": str(exc),
         "status_code": getattr(exc, "status_code", None),
         "response_http_status": getattr(response, "status_code", None),
-        "request_id": getattr(exc, "request_id", None),
-        "headers": diagnostic_headers,
-        "error_body": getattr(exc, "body", None),
-        "raw_response": raw_response,
+        "headers": {
+            key: safe_value(headers[key]) for key in (
+                "x-request-id", "apim-request-id", "x-ms-request-id", "retry-after",
+                "retry-after-ms", "x-ms-retry-after-ms", "content-type",
+            ) if key in headers
+        },
+        "error_body": {"code": safe_value(code)} if isinstance(code, str) else {},
     }
-    logger.warning("Provider error details: {}", json.dumps(details, ensure_ascii=False, default=str))
+    logger.warning("Provider error details: {}", json.dumps(details))
+
+
+def _endpoint_origin(base_url: str) -> str:
+    """Only the origin is needed to identify the provider in logs."""
+    try:
+        return str(httpx.URL(base_url).copy_with(userinfo=b"", path="/", query=None, fragment=None))
+    except (ValueError, httpx.InvalidURL):
+        return "<invalid endpoint>"
 
 
 def _is_provider_rate_limit(exc: Exception) -> bool:
@@ -822,7 +835,7 @@ class OpenAIClient(LLMClient):
         # Socket-operation limits, not a total request deadline. For streaming
         # reads this bounds waiting for the first/next network chunk. The outer
         # retry deadline also covers consuming the complete stream.
-        self._httpx_timeout = httpx.Timeout(float(self.timeout))
+        self._httpx_timeout = Timeout(float(self.timeout))
         self.max_retries = max_retries
         self.api_type = api_type or os.getenv("API_TYPE", "APIKey")
         self.azure_api_version = azure_api_version
@@ -1225,7 +1238,7 @@ class OpenAIClient(LLMClient):
         final = None
         events = 0
         last_event_at = None
-        logger.info("Responses stream started: model={} endpoint={}", self.model, getattr(self, "base_url", "unknown"))
+        logger.info("Responses stream started: model={} endpoint={}", self.model, _endpoint_origin(getattr(self, "base_url", "")))
         try:
             stream = await create_response(**kwargs, stream=True)
             logger.info("Responses stream headers received: elapsed={:.2f}s", time.monotonic() - started)
@@ -1327,7 +1340,7 @@ class OpenAIClient(LLMClient):
                 continue
             except Exception as e:
                 last_exc = e
-                _log_provider_error(e, label=label)
+                _log_provider_error(e, label=label, api_key=getattr(self, "api_key", None))
                 is_rate_limit = _is_provider_rate_limit(e)
                 if is_rate_limit:
                     rate_limits += 1
@@ -1358,7 +1371,7 @@ class OpenAIClient(LLMClient):
                 )
                 logger.warning(
                     f"{label} {retry_label} failed "
-                    f"({type(e).__name__}: {_humanize_provider_error(e)}). "
+                    f"({type(e).__name__}: {_public_provider_error(e, getattr(self, 'api_key', None))}). "
                     f"Retrying in {delay:.1f}s..."
                 )
                 await asyncio.sleep(
@@ -1573,7 +1586,7 @@ class OpenAIClient(LLMClient):
                 base_url=self.base_url, api_key=async_key,
                 timeout=self._httpx_timeout, max_retries=0,
             )
-            logger.debug(f"Initialized OpenAI v1 client with Entra authentication (endpoint: {self.base_url})")
+            logger.debug(f"Initialized OpenAI v1 client with Entra authentication (endpoint: {_endpoint_origin(self.base_url)})")
             return
         static_token = os.getenv("AZURE_OPENAI_TOKEN", "").strip()
         if static_token:
@@ -1593,7 +1606,7 @@ class OpenAIClient(LLMClient):
             )
             logger.debug(
                 "Initialized Azure OpenAI client with an injected Entra token "
-                f"(endpoint: {self.base_url})"
+                f"(endpoint: {_endpoint_origin(self.base_url)})"
             )
             return
 
@@ -1638,7 +1651,7 @@ class OpenAIClient(LLMClient):
             timeout=self._httpx_timeout,
             max_retries=0,
         )
-        logger.debug(f"Initialized Azure OpenAI client with Entra ID authentication (endpoint: {self.base_url})")
+        logger.debug(f"Initialized Azure OpenAI client with Entra ID authentication (endpoint: {_endpoint_origin(self.base_url)})")
 
     def _init_api_key_client(self) -> None:
         """Initialize client with API Key authentication."""
@@ -1679,7 +1692,7 @@ class OpenAIClient(LLMClient):
                 timeout=self._httpx_timeout,
                 max_retries=0,
             )
-            logger.debug(f"Initialized Azure OpenAI client with API Key authentication (endpoint: {self.base_url})")
+            logger.debug(f"Initialized Azure OpenAI client with API Key authentication (endpoint: {_endpoint_origin(self.base_url)})")
         else:
             # Standard OpenAI with API Key
             self.client = OpenAI(
@@ -1694,7 +1707,7 @@ class OpenAIClient(LLMClient):
                 timeout=self._httpx_timeout,
                 max_retries=0,
             )
-            logger.debug(f"Initialized OpenAI client with API Key authentication (base_url: {self.base_url})")
+            logger.debug(f"Initialized OpenAI client with API Key authentication (base_url: {_endpoint_origin(self.base_url)})")
 
     def validate_config(self) -> bool:
         """Validate the configured model using its actual inference API."""
@@ -1737,7 +1750,8 @@ class OpenAIClient(LLMClient):
                     logger.warning(f"OpenAI startup validation rate limited; retrying in {delay:.1f}s")
                     time.sleep(max(0.0, delay))
                     continue
-                logger.error(f"OpenAI inference configuration validation failed: {exc}")
+                logger.error("OpenAI inference configuration validation failed: {}",
+                             _public_provider_error(exc, getattr(self, "api_key", None)))
                 return False
         return False
 
@@ -2058,12 +2072,12 @@ class OpenAIClient(LLMClient):
             # ContentFilterError passthrough above.
             raise
         except Exception as e:
-            friendly = _humanize_provider_error(e)
+            friendly = _public_provider_error(e, getattr(self, "api_key", None))
             # Transport timeouts can have an empty str(exc). Keep the type so
             # downstream runners can distinguish recoverable provider failures.
             detail = f"{type(e).__name__}: {friendly}" if friendly else type(e).__name__
             logger.error("OpenAI API call failed: {}", detail)
-            raise LLMError(f"OpenAI API call failed: {detail}") from e
+            raise LLMError(f"OpenAI API call failed: {detail}") from None
 
     async def call_with_vision(
         self,
@@ -2240,5 +2254,6 @@ class OpenAIClient(LLMClient):
         except VisionNotSupportedError:
             raise
         except Exception as e:
-            logger.error("OpenAI vision API call failed: {}", str(e))
-            raise LLMError(f"OpenAI vision API call failed: {str(e)}")
+            detail = _public_provider_error(e, getattr(self, "api_key", None))
+            logger.error("OpenAI vision API call failed: {}", detail)
+            raise LLMError(f"OpenAI vision API call failed: {detail}") from None

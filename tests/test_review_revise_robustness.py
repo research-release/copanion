@@ -1344,10 +1344,9 @@ async def test_dispatch_preamble_present_for_soft_block():
 # ──────────────────────────────────────────────────────────────────────
 
 
-def test_llm_timeout_constructs_explicit_httpx_timeout(monkeypatch):
-    """The OpenAIClient wires an httpx.Timeout (not a bare int) into
-    the underlying SDK client so all four socket categories are bounded
-    by the user-supplied timeout."""
+def test_llm_timeout_constructs_explicit_sdk_timeout(monkeypatch):
+    """Use the timeout type accepted by the installed OpenAI transport."""
+    from openai import Timeout
     from copanion.llm.openai_client import OpenAIClient
 
     monkeypatch.setenv("OPENAI_API_KEY", "sk-test-dummy")
@@ -1357,7 +1356,7 @@ def test_llm_timeout_constructs_explicit_httpx_timeout(monkeypatch):
         base_url="https://api.openai.com/v1",
         timeout=120,
     )
-    assert isinstance(client._httpx_timeout, httpx.Timeout)
+    assert isinstance(client._httpx_timeout, Timeout)
     # All four socket categories must be bounded by the requested
     # timeout — never None / inf, never silently shortened.
     assert client._httpx_timeout.connect == pytest.approx(120.0)
