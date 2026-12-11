@@ -61,7 +61,16 @@ experiment and method-version report paths.
 3. Copy `<workspace>/problems/<problem_id>/paper/main.tex` and every source file, bibliography, figure, class,
    style, bibliography-style, and other dependency needed to compile it into
    `<workspace>/problems/<problem_id>/deliverables/latex/`. Preserve the relative paths used by the manuscript.
-4. Deactivate this skill and complete the research workflow.
+4. If the user specified an output directory or an exact file path, copy the requested
+   artifacts from this problem's finished export to that destination. For a directory,
+   place the requested files directly inside it and preserve the LaTeX package layout.
+   For an exact PDF path such as `reports/final.pdf`, copy `deliverables/paper.pdf`
+   to that filename. Resolve relative user paths against the task workspace.
+5. Verify the exported files and compare each requested copy with its original, including
+   the relative files in a requested source package. Skip copying when both paths resolve
+   to the same file. On success, report the requested location first and complete the stage.
+   If a requested copy fails, keep the problem-local export and report the failed destination
+   and what remains to deliver.
 
 ## Progress Reporting
 
@@ -134,6 +143,7 @@ reporting.
 - `<workspace>/problems/<problem_id>/deliverables/paper.pdf` contains the final paper.
 - `<workspace>/problems/<problem_id>/deliverables/latex/` contains the complete LaTeX source set needed to
   compile that paper.
+- Any explicitly requested destination contains the corresponding verified final artifacts.
 
 ## Stage Routing
 

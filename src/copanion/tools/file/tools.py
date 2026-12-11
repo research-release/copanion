@@ -1140,9 +1140,9 @@ class WriteFileTool(PermissionAwareBaseTool):
         """Tool description."""
         return (
             "Write contents to a file. Set append=true to append to an existing file "
-            "instead of overwriting it. Convention: place user-facing output files "
-            "(final PDFs, reports, compiled documents, BibTeX, etc.) under a "
-            "`deliverables/` subdirectory so the system can generate download links."
+            "instead of overwriting it. For final delivery, keep the workflow copy "
+            "(default: <workspace>/deliverables/) and copy the finished file to "
+            "any distinct output path requested by the user."
         )
 
     @property

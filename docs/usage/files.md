@@ -5,6 +5,15 @@ the WebUI, or give the agent a path accessible from the machine where it runs.
 Uploaded files are associated with the active session. `FILE_BASE_PATH` controls
 the data root; file and shell permissions still apply to reads and writes.
 
+## Where finished files go
+
+Copanion keeps a workflow copy of finished files in `<workspace>/deliverables/`
+by default. Auto Research exports each accepted paper to
+`problems/<problem_id>/deliverables/`. If you request an output directory or a
+specific file path, Copanion also copies the finished artifact there. For example,
+asking for the PDF at `reports/final.pdf` gives you that file in your workspace
+and keeps the paper export available to the research workflow.
+
 ## Supported inputs
 
 | Format | Reader or capability |
