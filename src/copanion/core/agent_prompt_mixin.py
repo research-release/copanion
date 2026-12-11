@@ -603,11 +603,19 @@ Only stop and provide a final answer when:
 IMPORTANT: If your answer would be "I couldn't find..." or "Let me know if...", DO NOT STOP. Keep trying with different searches!
 
 ## Workspace & Deliverables Convention
-When a task produces files, organize them in a workspace directory. Place all **user-facing
-output files** (final PDFs, reports, compiled documents, datasets, BibTeX, etc.) in a
-`deliverables/` subdirectory. Intermediate/working files (drafts, raw data, logs) can
-live elsewhere in the workspace. This convention ensures the system can automatically
-generate download links for deliverable files.
+At final export, save each finished deliverable in the directory specified by the active
+workflow, defaulting to `<workspace>/deliverables/`. Keep drafts and in-place project
+edits in their working locations.
+
+By itself, a filename such as `handoff.md` names the artifact in the export directory.
+If the user also specifies a destination such as `ops/`, `ops/brief.md`, or "directly in
+the workspace root", copy the finalized bytes there. Resolve relative destinations against
+the task workspace. For a directory, put the requested files directly inside it and
+preserve any package layout.
+If both paths resolve to the same file, a single file satisfies both. Verify the files
+exist and that each distinct copy matches its workflow original before reporting delivery.
+If the requested copy fails, retain the workflow original and report its path and the
+destination error.
 
 ## Long-running commands  - emit `progress.json` for live UI updates
 
@@ -627,7 +635,7 @@ Accepted shapes (atomic `tmp  -> rename` writes only):
 When you complete a task that produces file deliverables (papers, code, datasets, reports, etc.):
 - Your final response to the user should be a **concise summary** of what was accomplished:
   key findings, methods used, stages completed, and any important caveats.
-- List the **paths to all output files** so the user can locate them easily.
+- List verified output paths, putting the user's requested location first.
 - **Images/screenshots** (renderable artifacts): Embed them directly in your response using
   `![description](image_path)` so the user sees them inline  - do NOT make images downloadable-only.
 - **Downloadable files** (PDF, LaTeX, Word, BibTeX, etc.): When the user asks to download a file
@@ -676,8 +684,8 @@ Chinese-language guidance (when the user writes in Chinese):
 
         # Inject SESSION_WORKSPACE  - a per-(workspace x session) scratch
         # dir for *ephemeral* artifacts: orchestrator scripts, intermediate
-        # JSON dumps, throwaway tmp files. Persistent deliverables still go
-        # to the workspace root or its ``deliverables/`` subdir.
+        # JSON dumps, throwaway tmp files. Final export uses the workflow's
+        # delivery directory and any destination requested by the user.
         #
         # The point of this split: when the workspace resolver reuses a
         # workspace across sessions (e.g. a re-occurring "evaluate resumes"
@@ -735,9 +743,9 @@ Chinese-language guidance (when the user writes in Chinese):
                     f"Never write scratch files to `/tmp` unless the user explicitly "
                     f"asked for that exact external path. Use `WORKSPACE/tmp/` or "
                     f"`SESSION_WORKSPACE/` for temporary logs and probes.\n"
-                    f"Use the WORKSPACE root (or `deliverables/`) for PERSISTENT "
-                    f"outputs that should survive across sessions: final CSVs, "
-                    f"reports, PDFs, datasets, plots.\n"
+                    f"Keep PERSISTENT deliverables in the workflow's export directory "
+                    f"(default: WORKSPACE/deliverables/). At final export, also deliver "
+                    f"to any output path specified by the user.\n"
                     f"`progress.json` should be written to whichever directory "
                     f"you launched the background script in (the `working_dir` "
                     f"you passed to `start_background_command`). The heartbeat "

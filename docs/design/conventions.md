@@ -290,12 +290,15 @@ If a skill needs non-overridable behavior, first ask whether it is truly a frame
 
 ### Deliverables Directory
 
-User-facing output files (final PDFs, reports, compiled documents, BibTeX) go in a `deliverables/` subdirectory within the task workspace. Intermediate files (drafts, temp data, logs) go elsewhere.
+Finished files go in the active workflow's export directory, defaulting to
+`<workspace>/deliverables/`. At final export, also copy the requested artifacts to
+any destination the user specified and verify the copies. Drafts and intermediate
+files stay in their working directories.
 
 **Why**: The download link auto-generation in `WriteFileTool` keys on paths containing `deliverables/` or `paper/`. Without this convention, download links won't be generated.
 
 **Where implemented**:
-- System prompt: "Workspace & Deliverables Convention" section in `agent.py`
+- System prompt: "Workspace & Deliverables Convention" section in `agent_prompt_mixin.py`
 - `WriteFileTool.description` in `tools/file/tools.py`
 - `_extract_downloadable_deliverables()` regex in `agent.py`
 
@@ -798,7 +801,7 @@ workspace_pattern: "my-area/*/workspace"
 - In skill instructions, use paths relative to the active task workspace.
 - All scripts, data, checkpoints, and intermediate files go inside that
   active task workspace.
-- Final deliverables (reports, PDFs, CSVs for the user) go in `deliverables/`.
+- Follow the [deliverables directory convention](#deliverables-directory) for final exports.
 - Create subdirectories with `mkdir -p` via `execute_command`, not
   `write_file`.
 - Do not ask a skill to create or reuse top-level project roots under
